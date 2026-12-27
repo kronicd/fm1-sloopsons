@@ -74,6 +74,7 @@ static uint32_t scope_w;
                              FL_IN(off, n, FL_FM6_LO, FL_FM6_HI) || FL_IN(off, n, FL_USR4_LO, FL_USR4_HI))
 #define FL_RANGE_OK(off, n) (FL_STORE_OK(off, n) || FL_IN(off, n, FL_OTA_LO, FL_OTA_HI))
 #define FL_FAR(fn) fn
+#include "fm1_flash_id.h"                            /* FL_JEDEC_OK (project.c persist_boot, since 2.8.5) */
 static uint32_t fl_erases, fl_progs, fl_bad;          /* counters; fl_bad: a refused (out of range) access */
 static int fl_fail_at = -1;                           /* > 0: the n-th program from now fails (a torn write) */
 static uint32_t fl_jedec_ram(void) { return 0x856014u; }
@@ -138,6 +139,7 @@ static int st_prog(uint32_t off, const void *src, uint32_t n) { if (!FL_STORE_OK
 #include "../firmware/src/storage.c"
 #include "../firmware/src/upreset.c"
 #include "../firmware/src/project.c"
+#include "../firmware/src/simpsons.c"   /* fm1-simpsons: the reference, as on the FM-1 */
 /* ---- the ota hooks usb.c needs (felucca.c) */
 static uint32_t ota_now_ms(void) { return fm1_ms; }
 static void rx_take(void);

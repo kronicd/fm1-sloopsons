@@ -49,7 +49,10 @@ static const palette_t PALETTES[] = {
     {"CYAN", {RGB(0, 30, 50), RGB(0, 62, 96), RGB(16, 112, 160), RGB(56, 172, 222), RGB(140, 222, 255)}},
     {"RED", {RGB(52, 8, 8), RGB(100, 18, 14), RGB(170, 36, 26), RGB(226, 64, 48), RGB(255, 112, 92)}},
     {"MONO", {RGB(40, 40, 40), RGB(80, 80, 80), RGB(130, 130, 130), RGB(186, 186, 186), RGB(226, 226, 226)}},
+    /* fm1-simpsons: Homer's yellow, on black (the default) */
+    {"SIMPSONS", {RGB(58, 46, 0), RGB(112, 88, 0), RGB(176, 140, 6), RGB(236, 196, 14), RGB(255, 226, 64)}},
 };
+#define PALETTE_SIMPSONS 5u
 #define NPALETTES (sizeof(PALETTES) / sizeof(PALETTES[0]))
 static uint16_t pal[5];
 #define C_LINE pal[0]                /* 1 rules, separators */
@@ -162,20 +165,29 @@ static uint16_t te_gray(uint32_t c)
     return (uint16_t)out;
 }
 
+/* fm1-simpsons: the SIMPSONS palette's track colours (Homer's yellow, Marge's hair, Marge's dress, Bart's shirt; not
+ * Lisa's red: red means recording) and its accent (the donut's icing: the cursor, the play head, what is touched).
+ * The REF / MINE badge keeps its own two, whatever the palette */
+static const uint16_t SIMPSONS_TRK[4] = {RGB(255, 217, 15), RGB(56, 110, 255), RGB(110, 200, 60), RGB(255, 128, 24)};
+#define SIMPSONS_HI RGB(255, 96, 170)
+#define BADGE_REF RGB(255, 217, 15)
+#define BADGE_MINE RGB(255, 128, 24)
+
 static void palette_set(uint32_t i)              /* built-in palette i, or the theme when it is chosen (2.7) */
 {
     uint32_t k;
-    int cu = theme_shown();
+    int cu = theme_shown(), simp = !cu && i % NPALETTES == PALETTE_SIMPSONS;
     for (k = 0; k < 5u; k++)
         pal[k] = cu ? theme.c[k] : PALETTES[i % NPALETTES].c[k];
     pal_bg = cu ? theme.bg : 0u;
-    pal_hi = cu ? theme.hi : 0xFFFFu;
+    pal_hi = cu ? theme.hi : simp ? SIMPSONS_HI : 0xFFFFu;
     for (k = 0; k < 4u; k++)
         te_g[k] = te_gray(TE_G_DEF[k]);
     for (k = 0; k < 4u; k++) {
-        TE_COL[k] = cu ? theme.trk[k] : TE_COL_DEF[k];
-        TE_MID[k] = cu ? rgb565_scale(theme.trk[k], 2u, 3u) : TE_MID_DEF[k];
-        TE_DIM[k] = cu ? rgb565_scale(theme.trk[k], 1u, 3u) : TE_DIM_DEF[k];
+        uint16_t c = cu ? theme.trk[k] : SIMPSONS_TRK[k];
+        TE_COL[k] = cu || simp ? c : TE_COL_DEF[k];
+        TE_MID[k] = cu || simp ? rgb565_scale(c, 2u, 3u) : TE_MID_DEF[k];
+        TE_DIM[k] = cu || simp ? rgb565_scale(c, 1u, 3u) : TE_DIM_DEF[k];
     }
 }
 

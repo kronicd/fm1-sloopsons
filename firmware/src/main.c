@@ -353,6 +353,13 @@ UI_SMALL static void fm1_main(void)
         ui_leds();
         ui_draw();
         felucca_dbg.stage = 8;
+        {   /* fm1-simpsons: the first pass, nothing of yours saved yet: the reference (simpsons.c) */
+            static uint8_t ref_checked;
+            if (!ref_checked) {
+                ref_checked = 1;
+                ref_first_boot();
+            }
+        }
         autosave_tick();                                /* the working project into flash, when quiet */
 #if FELUCCA_ARRANGER
         sections_flush();                               /* live sections / the recorded song, when quiet */

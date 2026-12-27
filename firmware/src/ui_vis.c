@@ -3,14 +3,14 @@
  * any page closes it; SELECT steps through the twelve styles (the name shows a second); a layer held shows
  * its screen as ever, then the visualiser comes back. The keys, PLAY and REC work as always.
  *   1 OSCILLOSCOPE  2 SPECTRUM  3 SPECTROGRAM  4 LISSAJOUS  5 VU METERS  6 CIRCLE
- *   7 TAPE  8 LCD  9 BOUNCE  10 ORBIT  11 WIRES  12 SLOOP (the logo: the sail's bands are the tracks)
+ *   7 TAPE  8 LCD  9 BOUNCE  10 ORBIT  11 WIRES  12 CLOUDS (fm1-simpsons, in SLOOP's place: a cloud a track)
  * It reads what the audio already leaves for the UI: the scope buffers (audio.c, the mix at 22 kHz, left and
  * right, as if MASTER were all the way up: the picture does not follow the volume knob, even at 0), the tracks' peaks (fx.c / drums.c, as the TRACKS meters read them), the notes that started
  * (voice.c vis_hit) and the transport clock. Everything is drawn in the main loop, every other frame, in two
  * bands of 120 rows (the canvas holds 124): no cost to the audio. */
 #define VIS_N 12u
 static const char *const VIS_NAME[VIS_N] = {"OSCILLOSCOPE", "SPECTRUM", "SPECTROGRAM", "LISSAJOUS", "VU METERS",
-                                            "CIRCLE", "TAPE", "LCD", "BOUNCE", "ORBIT", "WIRES", "SLOOP"};
+                                            "CIRCLE", "TAPE", "LCD", "BOUNCE", "ORBIT", "WIRES", "CLOUDS"};
 /* vis_on, vis_shown_last, vis_name_t: ui_draw.c; vis_style: panel.c (kept with the settings) */
 #define VIS_FFT 512u
 #define VIS_SG_W 48u                                /* spectrogram: 48 columns of 5 px, 72 rows of 3 px */
@@ -328,7 +328,7 @@ static void vis_update(void)
             }
         }
         break;
-    case 11:                                        /* SLOOP: the sail's bands and the dial fall slowly */
+    case 11:                                        /* CLOUDS: the clouds and the donut shrink slowly */
         for (i = 0; i < 5u; i++)
             vs.vu[i] = (int16_t)(vs.lvl[i] > vs.vu[i] - 30 ? vs.lvl[i] : vs.vu[i] - 30);
         break;
@@ -554,48 +554,46 @@ static void vis_wires(void)
         cv_text(10, y0 - 22, &FONT_S, lab, TE_COL[i]);
     }
 }
-/* the logo (tools/gen_logo.py at 0.86, centred on 120, 112), alive: the dial is the master, the sail's four
- * bands the tracks (growing with their level, flashing on a note), the boat rocks on the master's wave */
-static void vis_sloop(void)
+/* fm1-simpsons: CLOUDS, the sky of the show's opening. A cloud a track drifts across (each its own height and pace),
+ * as big as its track is loud and blushing its colour on each note; the donut in the sky grows with the master; the
+ * hills below are the master's wave */
+static void vis_cloud(int32_t x, int32_t y, int32_t k, uint16_t c, uint16_t shade)   /* k: size, 1/16 */
 {
-    static const int16_t BAND[4][4] = {{691, 1035, 1659, 1938}, {1118, 1462, 2006, 2285}, {1544, 1888, 2353, 2632},
-                                       {1971, 2315, 2700, 2980}};   /* y0, y1, x right at y0, at y1 (1/16 px) */
-    static const uint16_t DIMC[4] = {RGB(9, 27, 56), RGB(7, 45, 25), RGB(56, 44, 5), RGB(56, 22, 6)};
-    uint32_t bq = vis_beat_q8(), i;
-    int32_t ang = (isin(bq) * 11) >> 15;            /* +-4 degrees (1024 a turn), a sway every four beats */
-    int32_t sn = isin((uint32_t)ang), cs = icos((uint32_t)ang);
-    int32_t px[4], py[4], x, sc = vs.scale > 1600 ? vs.scale : 1600, end;
-#define ROT(X, Y, I) do { int32_t dx_ = (X) - 120 * 16, dy_ = (Y) - 170 * 16;                       \
-        px[I] = 120 * 16 + ((dx_ * cs - dy_ * sn) >> 15); py[I] = 170 * 16 + ((dx_ * sn + dy_ * cs) >> 15); } while (0)
-    /* the dial: 270 degrees, lit to the master's level */
-    end = vs.vu[4] * 768 / 1000;
-    for (x = 0; x <= 768; x += 6) {
-        uint32_t a = (uint32_t)(384 + x) & 1023u;
-        vis_ellipse(120 + ((icos(a) * 99) >> 15), 112 + ((isin(a) * 99) >> 15), 5, 5, x <= end && vs.vu[4] ? C_WHITE : te_gray(RGB(40, 40, 46)));
+    static const int8_t P[5][3] = {{-16, 4, 10}, {0, 0, 14}, {17, 4, 11}, {6, -9, 10}, {-8, -6, 8}};   /* x, y, r */
+    uint32_t i;
+    for (i = 0; i < 5u; i++)
+        vis_ellipse(x + P[i][0] * k / 16, y + (P[i][1] + 3) * k / 16, P[i][2] * k / 16, P[i][2] * k / 16, shade);
+    for (i = 0; i < 5u; i++)
+        vis_ellipse(x + P[i][0] * k / 16, y + P[i][1] * k / 16, P[i][2] * k / 16, P[i][2] * k / 16, c);
+}
+static void vis_clouds(void)
+{
+    static const uint8_t Y[4] = {40, 78, 114, 60}, PACE[4] = {7, 9, 6, 8};   /* height; ms a pixel, as a shift */
+    static const uint16_t SKY[4] = {RGB(36, 92, 196), RGB(58, 120, 214), RGB(86, 148, 230), RGB(120, 178, 244)};
+    uint32_t i, bq = vis_beat_q8();
+    int32_t x, sc = vs.scale > 1600 ? vs.scale : 1600, r = 10 + vs.vu[4] * 10 / 1000;
+    for (i = 0; i < 4u; i++)                        /* the sky, in four bands */
+        cv_rect(0, (int32_t)i * 45, 240, 45, SKY[i]);
+    cv_rect(0, 180, 240, 60, SKY[3]);
+    vis_ellipse(196, 34, r + 2, r + 2, RGB(150, 100, 40));   /* the donut: dough, icing, the hole, sprinkles */
+    vis_ellipse(196, 34, r, r, RGB(255, 96, 170));
+    vis_ellipse(196, 34, r / 3, r / 3, SKY[0]);
+    for (i = 0; i < 6u; i++) {
+        uint32_t a = i * 171u + bq / 4u;
+        cv_rect(196 + ((icos(a) * (r * 2 / 3)) >> 15), 34 + ((isin(a) * (r * 2 / 3)) >> 15), 2, 2,
+                i & 1u ? C_WHITE : TE_COL[i % 4u]);
     }
-    /* the mast */
-    ROT(1443, 627, 0); ROT(1571, 627, 1); ROT(1571, 2507, 2); ROT(1443, 2507, 3);
-    vis_poly(px, py, 4, C_WHITE);
-    /* the sail: each band dim, then lit to its track's level */
-    for (i = 0; i < 4u; i++) {
-        int32_t g = 256 * (250 + 750 * vs.vu[i] / 1000) / 1000, xr0 = 1659 + (BAND[i][2] - 1659) * g / 256,
-                xr1 = 1659 + (BAND[i][3] - 1659) * g / 256;
-        uint16_t col = vs.flash[i] ? mix565(TE_COL[i], C_WHITE, vs.flash[i] * 13) : TE_COL[i];
-        ROT(1659, BAND[i][0], 0); ROT(BAND[i][2], BAND[i][0], 1); ROT(BAND[i][3], BAND[i][1], 2); ROT(1659, BAND[i][1], 3);
-        vis_poly(px, py, 4, DIMC[i]);
-        ROT(1659, BAND[i][0], 0); ROT(xr0, BAND[i][0], 1); ROT(xr1, BAND[i][1], 2); ROT(1659, BAND[i][1], 3);
-        vis_poly(px, py, 4, col);
+    for (i = 0; i < 4u; i++) {                      /* the tracks' clouds */
+        int32_t k = 12 + vs.vu[i] * 12 / 1000;      /* 3/4 .. 1 1/2 of a cloud */
+        int32_t cx = (int32_t)(((fm1_ms >> PACE[i]) + i * 97u) % 320u) - 40;
+        uint16_t c = mix565(RGB(255, 255, 255), TE_COL[i], vs.flash[i] * 22);   /* (flash: 8 on a note, to 0) */
+        vis_cloud(cx, Y[i], k, c, mix565(RGB(196, 218, 246), TE_COL[i], 60));
     }
-    /* the hull */
-    ROT(62 * 16, 2635, 0); ROT(178 * 16, 2635, 1); ROT(170 * 16, 2811, 2); ROT(70 * 16, 2811, 3);
-    vis_poly(px, py, 4, C_WHITE);
-#undef ROT
-    /* the sea: the master's wave */
-    for (x = 0; x < 240; x++) {
-        int32_t s = x ? (vis_l[x - 1] + 2 * vis_l[x] + vis_l[x + 1]) / 4 : vis_l[0];   /* (smoothed: a sea, not a hiss) */
-        int32_t y = 182 + s * 5 / sc + ((isin((uint32_t)(x * 9) + bq) * 3) >> 15);
-        cv_rect(x, y, 1, 240 - y, RGB(12, 34, 76));
-        cv_rect(x, y, 1, 2, TE_COL[0]);
+    for (x = 0; x < 240; x++) {                     /* Springfield's hills: the master's wave */
+        int32_t s = x ? (vis_l[x - 1] + 2 * vis_l[x] + vis_l[x + 1]) / 4 : vis_l[0];
+        int32_t y = 196 + s * 6 / sc + ((isin((uint32_t)(x * 5) + bq / 2u) * 6) >> 15);
+        cv_rect(x, y, 1, 240 - y, RGB(46, 140, 54));
+        cv_rect(x, y, 1, 2, RGB(120, 214, 90));
     }
 }
 
@@ -625,7 +623,7 @@ static void vis_draw(void)
         case 8: vis_bounce(); break;
         case 9: vis_orbit(); break;
         case 10: vis_wires(); break;
-        default: vis_sloop(); break;
+        default: vis_clouds(); break;
         }
         if (!pass && (vis_name_t || ui.msg_t)) {    /* the style's name a second (or a message) */
             char n[8];

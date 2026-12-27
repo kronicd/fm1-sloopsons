@@ -470,7 +470,7 @@ static const uint8_t ED_BK_IDS[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 32, 33
                                                                                       * 10: MIDI LEARN (2.6) */
 
 /* a flash erase silences the audio for ~50 ms and stalls USB: only while stopped (as the panel) */
-UI_SMALL static uint32_t ed_flash_busy(void) { return song.playing || transport_req; }
+UI_SMALL static uint32_t ed_flash_busy(void) { return song.playing || transport_req || ref_on; }   /* (fm1-simpsons: REF) */
 
 UI_SMALL static uint32_t ed_bk_commit(void)
 {
@@ -478,6 +478,8 @@ UI_SMALL static uint32_t ed_bk_commit(void)
     uint32_t id = ed_bk_id, n = ed_bk_len;
     if (ed_bk_pos != n || st_crc32(raw, n) != ed_bk_crc)
         return 2;
+    if (ref_on && !song.playing && !transport_req)
+        ref_leave();                                      /* fm1-simpsons: a restore is of your song */
     if (id == 1u)
         return settings_restore(raw, n);
     if (id <= 5u)
@@ -807,7 +809,7 @@ UI_SMALL static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes b
         uint32_t rc;
         if (na < 1u || a[0] >= SMP_USER_SLOTS || !flash_ok)
             return;
-        rc = ed_smp_erase(a[0], cmd == ED_SMP_ERASE) ? 1u : 0u;
+        rc = ref_on ? 1u : ed_smp_erase(a[0], cmd == ED_SMP_ERASE) ? 1u : 0u;   /* (fm1-simpsons: not in REF) */
         ed_smp_open[a[0]] = (uint8_t)(cmd == ED_SMP_BEGIN && !rc);
         ed_b(a[0]);
         ed_b(rc);

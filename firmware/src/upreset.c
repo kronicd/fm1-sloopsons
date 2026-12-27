@@ -219,6 +219,8 @@ UI_SMALL static void up_boot(void)                      /* persist_boot: the ban
  * RAM mirror). The bank is staged in the project buffer: its current copy, or an empty one, with the record put */
 UI_SMALL static int up_put(uint32_t k, const up_rec_t *r)
 {
+    if (ref_on)
+        return 2;                                    /* fm1-simpsons: never while the reference is loaded (the editor too) */
     uint32_t b = (k / UP_PER_BANK) % NELEM(up_bank_xip), i;
     up_bank_t *bk = (up_bank_t *)up_stage();
     int rc = 3;
@@ -368,6 +370,10 @@ UI_SMALL static void up_ui(uint32_t op, uint32_t k)     /* 0 load, 1 erase, 2 sa
     if (op == 0u) {
         up_load(k);
         ui_say("LOADED ", l);
+        return;
+    }
+    if (ref_on) {                                      /* fm1-simpsons: nothing is saved while the reference is loaded */
+        ui_message("REFERENCE: LOCKED");
         return;
     }
     if (song.playing || transport_req) {               /* a flash erase stops the audio ~50 ms */

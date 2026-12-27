@@ -401,6 +401,10 @@ static int trk_silent(const track_t *t)
     uint32_t i = (uint32_t)(t - trk);
     return t->p[P_MUTE] || (song.solo && !((song.solo >> i) & 1u));
 }
+/* fm1-simpsons (simpsons.c): 1 while the REFERENCE is loaded (RAM only: no section, song or working loop of it is
+ * ever written to flash); SAVE + key 9 switches */
+static uint8_t ref_on;
+static void ref_toggle(void);
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")   /* slot store before the index update */
 static volatile uint32_t fm1_ms;  /* milliseconds since boot (TIMER4-based, TIMER5 ISR in main.c) */
 /* Two early failed boots -> USB recovery; recovery reset -> mask-ROM UBOOT. */

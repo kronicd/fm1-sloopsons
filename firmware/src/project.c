@@ -558,6 +558,12 @@ static void proj_apply(const project_t *p, int all)
 #include "arranger_scene.c"
 #endif
 static uint8_t sec_dirty, song_dirty;           /* live sections / the song: in RAM, not yet in flash */
+#if FELUCCA_ARRANGER
+static arr_config_t mine_arr;                   /* fm1-simpsons: your song order, kept aside while the reference's plays */
+static uint8_t mine_song_mode;
+#endif
+static void ref_boot(void);                     /* simpsons.c */
+static void ref_leave(void);
 #if FELUCCA_FLASH
 /* slot from flash into RAM (format 5, or an old one converted) */
 static union {
@@ -583,6 +589,7 @@ static const char *const SEC_NAME[4] = {"A", "B", "C", "D"};   /* (2.7: the slot
 UI_SMALL static void project_save(uint32_t slot)
 {
     project_t *p = &proj_slot[slot & 3u];
+    if (ref_on) { ui_message("REFERENCE: LOCKED"); return; }
 #if FELUCCA_ARRANGER
     if (song.playing || transport_req) { ui_message("STOP BEFORE SAVE"); return; }
 #endif
@@ -606,6 +613,7 @@ UI_SMALL static void project_save(uint32_t slot)
 UI_SMALL static void project_erase(uint32_t slot)
 {
     slot &= 3u;
+    if (ref_on) { ui_message("REFERENCE: LOCKED"); return; }
 #if FELUCCA_ARRANGER
     if (song.playing || transport_req) { ui_message("STOP BEFORE ERASE"); return; }
 #endif
@@ -676,7 +684,7 @@ UI_SMALL static void project_load(uint32_t slot)
     if (song.playing || transport_req) { ui_message("STOP BEFORE LOAD"); return; }
 #endif
 #if FELUCCA_FLASH
-    if (flash_ok && !proj_ok(p))
+    if (flash_ok && !ref_on && !proj_ok(p))             /* (fm1-simpsons: in REF, never one of yours) */
         proj_fetch(slot);
 #endif
     if (!proj_ok(p)) {
@@ -712,7 +720,7 @@ UI_SMALL static void autosave_tick(void)                /* main loop */
 {
 #if FELUCCA_FLASH
     uint32_t h, now = fm1_ms;
-    if (!flash_ok || song.playing || transport_req || rec_wait || ft_on || ui.menu ||
+    if (ref_on || !flash_ok || song.playing || transport_req || rec_wait || ft_on || ui.menu ||
         now - ui_input_ms < AUTOSAVE_IDLE || now - autosave_ms < AUTOSAVE_GAP || now - autosave_checked < 1000u)
         return;
     autosave_checked = now;
@@ -844,6 +852,7 @@ UI_SMALL static void persist_boot(void)                    /* before settings_in
                 panel = old;
         }
     }
+    ref_boot();                                    /* fm1-simpsons: slots that held the reference are read again */
     {   /* projects: fill empty RAM slots from flash, so the slot list is right after power-on. A slot
          * still valid in RAM (a warm reset: an update, UPDATE MODE, a crash) may never have reached
          * flash (a live section stored while playing): marked to be written when quiet */
@@ -998,7 +1007,7 @@ UI_SMALL static void persist_fill(persist_t *p)              /* the settings as 
     p->panel = panel;
     p->lights = lights_word();
 #if FELUCCA_ARRANGER
-    p->arrangement = arrangement;
+    p->arrangement = ref_on ? mine_arr : arrangement;   /* (the reference's song order is never saved) */
 #endif
 }
 
@@ -1046,6 +1055,8 @@ UI_SMALL static int panel_valid(const panel_t *q)           /* a permutation of 
 UI_SMALL static uint32_t settings_restore(const void *raw, uint32_t n)
 {
     persist_t p;
+    if (ref_on && !song.playing && !transport_req)
+        ref_leave();                                 /* (fm1-simpsons: a restore is of your song) */
     if (n != sizeof p && n != PERSIST_SIZE_V22)
         return 2;
     memset(&p, 0, sizeof p);
@@ -1083,6 +1094,8 @@ UI_SMALL static uint32_t project_restore(uint32_t slot, const void *raw, uint32_
 {
     if (song.playing || transport_req)
         return 3;
+    if (ref_on)
+        ref_leave();                                 /* (fm1-simpsons: a restore is of your song) */
     if (slot < 4u && !n) {
         if (!flash_ok || st_save(OBJ_PROJECT0 + slot, raw, 0))
             return 4;
@@ -1106,6 +1119,7 @@ UI_SMALL static uint32_t project_restore(uint32_t slot, const void *raw, uint32_
 #if FELUCCA_ARRANGER
 UI_SMALL static void arrangement_save(void)
 {
+    if (ref_on) { ui_message("REFERENCE: LOCKED"); return; }
     if (song.playing || transport_req) { ui_message("STOP BEFORE SAVE"); return; }
     settings_save();
 #if FELUCCA_FLASH
@@ -1123,6 +1137,7 @@ UI_SMALL static void arrangement_save(void)
 UI_SMALL static void section_store(uint32_t s)
 {
     s &= 3u;
+    if (ref_on) { ui_message("REFERENCE: LOCKED"); return; }
     fm1_irq_off();                                      /* (the audio ISR may be applying a section) */
     proj_capture(&proj_slot[s]);
     live_sec = (int8_t)s;
@@ -1139,11 +1154,11 @@ UI_SMALL static void sections_write(void)                        /* the dirty se
 {
     uint32_t i;
 #if FELUCCA_FLASH
-    if (flash_ok)
+    if (flash_ok && !ref_on)                        /* (the reference's sections: never into flash) */
         for (i = 0; i < 4u; i++)
             if (((sec_dirty >> i) & 1u) && st_save(OBJ_PROJECT0 + i, &proj_slot[i], sizeof proj_slot[i]) == 0)
                 sec_dirty &= (uint8_t)~(1u << i);       /* (a failed write stays dirty: tried again later) */
-    if (!flash_ok)
+    if (!flash_ok || ref_on)
 #endif
         sec_dirty = 0;
     (void)i;
@@ -1156,9 +1171,17 @@ UI_SMALL static void sections_write(void)                        /* the dirty se
  * whatever is only in RAM goes to flash now: the live sections, the song, the working project */
 UI_SMALL static void persist_flush_now(void)
 {
+    if (ref_on) {                                     /* fm1-simpsons: the reference in the slots (.noinit) must not
+                                                       * outlive the reset: a firmware without ref_boot (SLOOP itself,
+                                                       * installed over this) would take them for yours and write them
+                                                       * to flash. Empty, the next boot reads yours from flash */
+        fm1_irq_off();
+        memset(proj_slot, 0, sizeof proj_slot);
+        fm1_irq_on();
+    }
     sections_write();
 #if FELUCCA_FLASH
-    if (flash_ok && !arrangement_clock.running) {     /* (a song playing: the tracks hold a section) */
+    if (flash_ok && !ref_on && !arrangement_clock.running) {   /* (a song playing: the tracks hold a section) */
         proj_capture(&autosave_buf);
         if (autosave_buf.sum != autosave_hash && st_save(OBJ_AUTOSAVE, &autosave_buf, sizeof autosave_buf) == 0)
             autosave_hash = autosave_buf.sum;

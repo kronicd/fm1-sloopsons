@@ -758,6 +758,7 @@ static const struct { uint8_t kind, e; const char *name; } BANK[] = {
     {BK_FX, ENGI_NOISE, "VINYL"}, {BK_FX, ENGI_NOISE, "HISS"}, {BK_FX, ENGI_NOISE, "RISER"},
     {BK_FX, ENGI_NOISE, "NZ SNARE"}, {BK_FX, ENGI_NOISE, "BITCRUSH"}, {BK_FX, ENGI_NOISE, "RADIO"},
     {BK_FX, 3, "CHIP NOISE"},
+    {BK_FX, 4, "D'OH"}, {BK_FX, 4, "HA-HA"},          /* fm1-simpsons: Springfield's voices (tools/gen_samples.py SIMP_SETS) */
 #if FELUCCA_SLICE
     {BK_FX, ENGI_SLICE, "BREAK 16"}, {BK_FX, ENGI_SLICE, "CHOP 8"}, {BK_FX, ENGI_SLICE, "REVERSE"},
     {BK_FX, ENGI_SLICE, "USR SLICE"},
@@ -805,6 +806,54 @@ UI_SMALL static uint32_t base_at(uint32_t n, uint32_t *k)
     return BANK[n].e;
 }
 UI_SMALL static const char *base_kind(uint32_t n) { return n < NBANK ? BANK_KIND[BANK[n].kind] : "USER"; }
+
+/* fm1-simpsons: the PRESETS knob offers only what the tune needs and Springfield's voices: the reference's three sounds
+ * (simpsons.c REF_SOUND), then D'OH and HA-HA, each played at every pitch over the keys. The rest of SLOOP's sounds
+ * stay in the firmware: a project that uses one keeps it, MIDI Program Change still reaches the whole list (preset_go_to,
+ * as SLOOP numbers it), and a favourite stays first in the list */
+static const char *const SPRING[] = {"BRASS SECT", "BASS GTR", "JAZZ ORGAN", "D'OH", "HA-HA"};
+#define NSPRING (sizeof SPRING / sizeof SPRING[0])
+static uint8_t spring_bank[NSPRING];                 /* each one's BANK index */
+static uint8_t spring_n;                             /* the ones found (all, in a build with the samples) */
+UI_SMALL static void spring_resolve(void)
+{
+    uint32_t i, j;
+    if (!bank_ready)
+        bank_resolve();
+    spring_n = 0;
+    for (i = 0; i < NSPRING; i++)
+        for (j = 0; j < NBANK; j++)
+            if (str_eq(BANK[j].name, SPRING[i]) && bank_pi[j] != 0xFF) {
+                spring_bank[spring_n++] = (uint8_t)j;
+                break;
+            }
+}
+UI_SMALL static uint32_t spring_pos(uint32_t *total)          /* as base_pos, over the short list */
+{
+    uint32_t i, cur = 0, full;
+    if (!spring_n)
+        spring_resolve();
+    full = base_pos(total);
+    for (i = 0; i < spring_n; i++)
+        if (spring_bank[i] == full)
+            cur = i;
+    if (full >= NBANK)
+        cur = spring_n + (full - NBANK);
+    *total = spring_n + up_count();
+    return cur;
+}
+UI_SMALL static uint32_t spring_at(uint32_t n, uint32_t *k)   /* as base_at, over the short list */
+{
+    if (!spring_n)
+        spring_resolve();
+    return base_at(n < spring_n ? spring_bank[n] : NBANK + (n - spring_n), k);
+}
+UI_SMALL static const char *spring_kind(uint32_t n)
+{
+    if (!spring_n)
+        spring_resolve();
+    return n < spring_n ? BANK_KIND[BANK[spring_bank[n]].kind] : "USER";
+}
 
 /* SLOOP 2.7: favourites (PRESETS page, KNOB 4): up to 16 sounds at the top of the PRESETS list, kept in the FM-1's
  * settings (project.c, the settings' side record). An entry: a factory sound, its BANK index; a user preset, FAV_USER |
@@ -912,24 +961,24 @@ UI_SMALL static void side_take(side_rec_t *r)                /* a side record re
     if (r->fmagic == FAVS_MAGIC && r->fcrc == st_crc32(&r->fmagic, 4u + sizeof r->fav))
         memcpy(fav, r->fav, sizeof fav);
 }
-/* the PRESETS list: the favourites, then every factory sound by kind, then the user presets */
+/* the PRESETS list: the favourites, then (fm1-simpsons) the short list, then the user presets */
 UI_SMALL static uint32_t preset_pos(uint32_t *total)
 {
-    uint32_t b[FAV_N], nf = fav_list(b), cur = base_pos(total);
+    uint32_t b[FAV_N], nf = fav_list(b), t, full = base_pos(&t), cur = spring_pos(total);
     *total += nf;
-    if (fav_at >= 0 && (uint32_t)fav_at < nf && b[fav_at] == cur)
+    if (fav_at >= 0 && (uint32_t)fav_at < nf && b[fav_at] == full)
         return (uint32_t)fav_at;
     return nf + cur;
 }
 UI_SMALL static uint32_t preset_at(uint32_t n, uint32_t *k)
 {
     uint32_t b[FAV_N], nf = fav_list(b);
-    return base_at(n < nf ? b[n] : n - nf, k);
+    return n < nf ? base_at(b[n], k) : spring_at(n - nf, k);
 }
 UI_SMALL static const char *preset_kind(uint32_t n)
 {
     uint32_t b[FAV_N], nf = fav_list(b);
-    return n < nf ? "FAV" : base_kind(n - nf);
+    return n < nf ? "FAV" : spring_kind(n - nf);
 }
 
 /* list index n into track t (2.6: MIDI Program Change, any track); 0 done, 1 no such sound */

@@ -39,8 +39,16 @@ UI_SMALL static void sloop_logo_draw(uint32_t y0)
         uint32_t rows = SLOOP_SPLASH_H - r0 > 120u ? 120u : SLOOP_SPLASH_H - r0;
         uint32_t lo = r0 * SLOOP_SPLASH_W, hi = (r0 + rows) * SLOOP_SPLASH_W, pos = 0, i;
         cv_begin(SLOOP_SPLASH_W, rows, C_BLACK);
+        uint32_t last = 0;
         for (i = 0; i < sizeof SLOOP_SPLASH_RLE && pos < hi; i++) {
             uint32_t run = (SLOOP_SPLASH_RLE[i] >> 4) + 1u, c = SLOOP_SPLASH_RLE[i] & 15u, p;
+#ifdef SPLASH_LONG
+            if (c == SPLASH_LONG) {                  /* fm1-simpsons (tools/gen_simpsons_logo.py): 16 x run more of the last */
+                run *= 16u;
+                c = last;
+            }
+            last = c;
+#endif
             if (c && pos + run > lo)
                 for (p = pos < lo ? lo : pos; p < pos + run && p < hi; p++)
                     cv_px[p - lo] = swap16(SLOOP_SPLASH_PAL[c]);
@@ -56,11 +64,10 @@ UI_SMALL static void sloop_splash(void)
 {
     lcd_fill(0, 0, 240, 240, C_BLACK);
     sloop_logo_draw(10);
-    const char *v = FELUCCA_VERSION;
-    if (v[0] == 'S' && v[1] == 'L' && v[5] == ' ')
-        v += 6;                                         /* "SLOOP 1.0" -> "1.0" under the wordmark */
+    /* fm1-simpsons: what it runs on, and the one thing to know: SAVE + key 9 switches the reference / your song */
+    static const char ON[] = "on " FELUCCA_VERSION, HINT[] = "SAVE+KEY 9: REF / MINE";
     cv_begin(240, 36, C_BLACK);
-    cv_text(120 - text_w(&FONT_S, v) / 2, 0, &FONT_S, v, RGB(196, 196, 204));
-    cv_text(120 - text_w(&FONT_S, "based on felucca") / 2, 18, &FONT_S, "based on felucca", RGB(96, 96, 104));
+    cv_text(120 - text_w(&FONT_S, ON) / 2, 0, &FONT_S, ON, RGB(196, 196, 204));
+    cv_text(120 - text_w(&FONT_S, HINT) / 2, 18, &FONT_S, HINT, RGB(255, 217, 15));
     cv_blit(0, 202);
 }

@@ -39,6 +39,13 @@ SRC = Path(__file__).resolve().parents[1]
 GENDIR = SRC / "build" / "genwav"
 CACHE = SRC / "build" / "gen_samples.cache"
 CC0 = SRC / "assets" / "samples-cc0"
+# fm1-simpsons: the voices of Springfield, one sample a set played at every pitch over the keyboard (the root in the
+# file name: _m60, C4, as recorded). Sets after SLOOP's (the user slots' SET numbers move up by these); their presets
+# after every other SAMPLE preset (no preset of SLOOP's moves). Not CC0: a personal build only (SIMPSONS.md)
+SIMP = SRC / "assets" / "samples-simpsons"
+SIMP_SETS = [("DOH", "D'OH", 11025), ("HAHA", "HA-HA", 8000)]   # set, preset, stored rate (a voice: 11 kHz; the
+                                                                # laugh was recorded at 8 kHz): the flash is nearly full
+SIMP_KEEP = 2.0                                     # seconds at most (the whole clip)
 TR = 22050                                   # stored sample rate
 
 # set -> kind ("oneshot" decaying, "sus" looped sustain, "piano" its attack then a steady loop that the
@@ -350,6 +357,30 @@ class Builder:
         self.sets.append(("PERC", z0, len(self.zones) - z0))
         self.kinds["PERC"] = "kit"
 
+    def simp_set(self, name, rate):
+        """fm1-simpsons: one clip, its onset on, normalised, faded out, over the whole keyboard at its root"""
+        files = sorted((SIMP / name).glob("*.wav"))
+        if not files:
+            return
+        p = files[0]
+        sr, x = wav(p)
+        x = x[max(0, onset(x) - 16):]
+        root = int(re.search(r"_m(\d+)\.wav$", p.name).group(1))
+        x = resample(x, sr, rate)[:int(SIMP_KEEP * rate)]
+        pk = peak(x)
+        while len(x) > rate // 10 and abs(x[-1]) < 0.02 * pk:   # (the silence after it: none stored)
+            x.pop()
+        n, fade = len(x), int(0.03 * rate)
+        for i in range(min(fade, n)):
+            x[n - fade + i] *= 1 - i / fade
+        pk = peak(x)
+        s = [int(v * 30000 / pk) for v in x]
+        off, st = self.add(s, len(s))
+        self.zones.append(dict(off=off, n=len(s), ls=len(s), le=len(s), looped=False, sr=rate, root16=root * 16,
+                               pred=st[0], idx=st[1], lo=0, hi=127))
+        self.sets.append((name, len(self.zones) - 1, 1))
+        self.kinds[name] = "oneshot"
+
     def cc0_set(self, name, kind):
         entries = []
         for k, (_, s, loop, root) in enumerate(cc0_entries(name, kind)):
@@ -396,6 +427,8 @@ class Builder:
                     f'FX({", ".join(map(str, fx))}){", .x = {" + x + "}" if x else ""}}},')
         for i, (name, _, _) in enumerate(named):
             k = self.kinds.get(name, "wave")
+            if any(name == n for n, _, _ in SIMP_SETS):
+                continue                                # (their presets come last, below)
             if name in SET_PRESETS:
                 L.append(preset(i, k, *SET_PRESETS[name]))
             else:
@@ -405,6 +438,10 @@ class Builder:
             i = next((j for j, (n, _, _) in enumerate(named) if n == setname), None)
             if i is not None:
                 L.append(preset(i, self.kinds.get(setname, "wave"), *rest))
+        for setname, pname, _ in SIMP_SETS:            # (fm1-simpsons: last, after SLOOP's)
+            i = next((j for j, (n, _, _) in enumerate(named) if n == setname), None)
+            if i is not None:
+                L.append(preset(i, "oneshot", pname, [0, 0, 0, 0, 127, 0, 0, 0], (0, 127, 127, 30), 0, (0, 0, 6, 14), ()))
         L.append("};")
         names = ", ".join(f'"{n}"' for n, _, _ in named)
         L.append("#define SMP_SET_NAMES_INIT " + names)
@@ -443,6 +480,7 @@ def input_key(have_cc0):
     files = sorted(GENDIR.glob("*.wav"))
     if have_cc0:
         files += sorted(CC0.glob("*/*.wav"))
+    files += sorted(SIMP.glob("*/*.wav"))            # (fm1-simpsons)
     for p in files:
         h.update(str(p.relative_to(SRC)).encode() + b"\0")
         h.update(hashlib.sha256(p.read_bytes()).digest())
@@ -469,6 +507,8 @@ def main(out):
             if kind != "kit":                       # the CC0 KIT feeds the GM kit
                 b.cc0_set(name, kind)
     b.gm_kit(have_cc0)
+    for name, _, rate in SIMP_SETS:                 # fm1-simpsons: D'OH, HA-HA
+        b.simp_set(name, rate)
     if os.environ.get("FELUCCA_SLICE") == "1":       # SLICE's BREAK: only when that engine is built
         b.slice_break()                             # last: the sets' offsets stay as they were
     text = b.header()

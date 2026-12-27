@@ -187,6 +187,7 @@ UI_SMALL static void te_header(const char *title, uint16_t tc, uint32_t *cache, 
                                arrangement_enabled * 5u + (ui.bpm_t != 0) * 104729u + song.solo * 37u, title);
     sig = sig * 31u + tc;
     sig = sig * 31u + (uint32_t)(sect + 1) * 211u;    /* (2.7.2) the section A..D badge */
+    sig = sig * 31u + ref_on;                          /* (fm1-simpsons: REF / MINE) */
     if (!ui.force && sig == *cache)
         return;
     *cache = sig;
@@ -219,6 +220,11 @@ UI_SMALL static void te_header(const char *title, uint16_t tc, uint32_t *cache, 
         }
         if (song.solo)
             cv_text(236 - text_w(&FONT_S, "solo"), 22, &FONT_S, "solo", C_WHITE);
+        {   /* fm1-simpsons: the reference (yellow, locked) or your song (orange); SAVE + key 9 switches */
+            const char *w = ref_on ? "REF" : "MINE";
+            cv_rect(162, 21, 36, 15, ref_on ? BADGE_REF : BADGE_MINE);
+            cv_text(180 - text_w(&FONT_S, w) / 2, 21, &FONT_S, w, RGB(0, 0, 0));
+        }
     }
     cv_rect(0, 39, 240, 1, TE_G1);
     cv_blit(0, 0);

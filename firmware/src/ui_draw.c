@@ -45,7 +45,8 @@ UI_SMALL static void draw_head(void)
     uint32_t rec = (song.rec >> song.sel) & 1u ? 2u : song.rec != 0u;   /* 2 the selected track armed, 1 another */
     uint32_t sig = (uint32_t)song.playing * 3u + rec * 5u + (uint32_t)(song.octave + 8) * 11u + song.sel * 13131u +
                    (ui.msg_t ? str_hash(7u, ui.msg) : 0u) + (uint32_t)song.g[G_BPM] * 101u + (ui.bpm_t != 0) * 31u +
-                   (uint32_t)batt_shown() * 7777u + (usb.config && !usb.suspended) * 99991u + mlu.on * 7919u;
+                   (uint32_t)batt_shown() * 7777u + (usb.config && !usb.suspended) * 99991u + mlu.on * 7919u +
+                   ref_on * 104729u;
     if (!ui.force && sig == ui.head_sig)
         return;
     ui.head_sig = sig;
@@ -78,8 +79,13 @@ UI_SMALL static void draw_head(void)
         cv_text(x + 12, 1, &FONT_S, "OCT", C_GRAY);
         cv_text(x + 40, 1, &FONT_S, b, C_HI);
     }
-    if (FELUCCA_ICONS) {                              /* the selected track: tape + number */
-        cv_icon(156, 2, ICON_TAPE, C_GRAY);
+    {   /* fm1-simpsons: where you are, the reference (yellow, locked) or your song (orange) */
+        const char *w = ref_on ? "REF" : "MINE";
+        cv_rect(128, 2, 36, 16, ref_on ? BADGE_REF : BADGE_MINE);
+        cv_text(146 - (int32_t)text_w(&FONT_S, w) / 2, 1, &FONT_S, w, RGB(0, 0, 0));
+    }
+    if (FELUCCA_ICONS) {                              /* the selected track: its number (fm1-simpsons: the tape icon gave
+                                                       * its place to the REF / MINE badge) */
         b[0] = (char)('1' + song.sel);
         b[1] = 0;
         cv_rect(168, 2, 12, 16, TE_COL[song.sel & 3u]);

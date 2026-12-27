@@ -30,3 +30,8 @@ ${CC:-cc} -O1 -g -w -fsanitize=address,undefined -fno-sanitize=shift-base,signed
     -I"$OUT/gen" -Ibuild/gen -Ifirmware/src -Ifirmware/hal -o "$OUT/boot_sound_test" tests/boot_sound_test.c -lm
 "$OUT/boot_sound_test" > "$OUT/boot_sound.log" || { cat "$OUT/boot_sound.log"; exit 1; }
 tail -n 1 "$OUT/boot_sound.log"
+# fm1-simpsons: the reference (firmware/src/simpsons.c): built, played, locked, the switch to your song and back
+${CC:-cc} -O1 -g -w -fsanitize=address,undefined -fno-sanitize=shift-base,signed-integer-overflow -fno-sanitize-recover=all \
+    -I"$OUT/gen" -Ibuild/gen -Ifirmware/src -Ifirmware/hal -o "$OUT/simpsons_test" tests/simpsons_test.c -lm
+"$OUT/simpsons_test" "$OUT" > "$OUT/simpsons.log" || { cat "$OUT/simpsons.log"; exit 1; }
+tail -n 1 "$OUT/simpsons.log"

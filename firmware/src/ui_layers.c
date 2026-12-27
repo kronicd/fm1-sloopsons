@@ -398,11 +398,15 @@ UI_SMALL static void layer_key(uint32_t layer, uint32_t k, uint32_t down)
                 sec_armed = (uint8_t)(s + 1u);
                 sec_armed_ms = fm1_ms;
                 ui_say("AGAIN: ", b);
+            } else if (ref_on) {
+                section_store(s);                       /* (refused: says REFERENCE: LOCKED) */
             } else {
                 sec_armed = 0;
                 section_store(s);
                 ui_say("SAVED ", b);
             }
+        } else if (w == 8) {
+            ref_toggle();                               /* fm1-simpsons: the reference / your song */
         } else if (w == 12) {
             if (srec) {
                 ui_message("REC IS ON");
@@ -1022,6 +1026,9 @@ UI_SMALL static void layer_screen_draw(void)
             tl[4 + i].fg = sec_armed == i + 1u ? C_BLACK : TE_G4;
             tl[4 + i].top = TE_DIM[i];
         }
+        str_cpy(tl[8].lab, ref_on ? "mine" : "ref", 8);   /* fm1-simpsons: where key 9 goes */
+        tl[8].bg = ref_on ? BADGE_MINE : BADGE_REF;
+        tl[8].fg = C_BLACK;
         str_cpy(tl[12].lab, arrangement_enabled ? "song" : "loop", 8);
         tl[12].bg = arrangement_enabled ? C_WHITE : TE_G2;
         tl[12].fg = arrangement_enabled ? C_BLACK : C_WHITE;

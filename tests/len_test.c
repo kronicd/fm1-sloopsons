@@ -85,6 +85,7 @@ static void settings_save(void) {}
 #include "../firmware/src/ui_draw.c"
 #include "../firmware/src/ui_vis.c"
 #include "../firmware/src/ui_layers.c"
+static void ref_toggle(void) { ref_on ^= 1u; }   /* fm1-simpsons: (simpsons.c) the reference / your song */
 #include "../firmware/src/ui_menu.c"
 #include "../firmware/src/ui_input.c"
 #include "../firmware/src/splash.c"
