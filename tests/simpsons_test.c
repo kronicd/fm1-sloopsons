@@ -127,28 +127,51 @@ int main(int argc, char **argv)
         check(str_eq(ENGINES[trk[0].eng_req]->presets[trk[0].preset].name, "D'OH"), "D'OH loaded on track 1");
         for (j = 0; j < 400u; j++)                    /* (the old sound's fade, as a player waits a moment) */
             mix_block(o, CTL);
-        for (j = 0; j < 2u; j++) {                    /* C4 (as recorded), then C5 (an octave up: twice the crossings) */
-            uint32_t q, i, zc = 0;
-            int32_t pk = 0, prev = 0;
-            trk_note_on(&trk[0], j ? 72u : 60u, 110u);
-            for (q = 0; q < 300u; q++) {             /* ~0.2 s */
-                mix_block(o, CTL);
-                for (i = 0; i < CTL; i++) {
-                    int32_t v = o[2u * i];
-                    if (v > pk) pk = v;
-                    if (-v > pk) pk = -v;
-                    if (prev < -200 && v >= 200) zc++;
-                    if (v >= 200 || v <= -200) prev = v;
+        {                                             /* C3, C4 (as recorded), C5: the same length, the pitch moves */
+            static const uint32_t NOTE[3] = {48u, 60u, 72u};
+            uint32_t len[3], zc[3];
+            int32_t pk[3];
+            for (j = 0; j < 3u; j++) {
+                uint32_t q, i, last = 0;
+                int32_t prev = 0;
+                char fn[256];
+                FILE *f;
+                snprintf(fn, sizeof fn, "%s/doh_%u.raw", argc > 1 ? argv[1] : ".", NOTE[j]);
+                f = fopen(fn, "wb");                  /* (to listen: sox -r 44100 -e signed -b 32 -c 2 doh_60.raw x.wav) */
+                pk[j] = 0;
+                zc[j] = 0;
+                trk_note_on(&trk[0], NOTE[j], 110u);
+                for (q = 0; q < 1400u; q++) {        /* ~2 s held: longer than the clip (0.64 s) */
+                    mix_block(o, CTL);
+                    if (f)
+                        fwrite(o, sizeof o[0], CTL * 2u, f);
+                    for (i = 0; i < CTL; i++) {
+                        int32_t v = o[2u * i];
+                        if (v > pk[j]) pk[j] = v;
+                        if (-v > pk[j]) pk[j] = -v;
+                        if (v >= 600 || v <= -600)
+                            last = q;
+                        if (q < 300u) {
+                            if (prev < -200 && v >= 200) zc[j]++;
+                            if (v >= 200 || v <= -200) prev = v;
+                        }
+                    }
                 }
+                if (f)
+                    fclose(f);
+                trk_note_off(&trk[0], NOTE[j]);
+                for (q = 0; q < 400u; q++)
+                    mix_block(o, CTL);
+                len[j] = last * CTL * 1000u / 44100u;
             }
-            trk_note_off(&trk[0], j ? 72u : 60u);
-            for (q = 0; q < 400u; q++)
-                mix_block(o, CTL);
-            if (j) peak72 = pk, zc72 = zc; else peak60 = pk, zc60 = zc;
+            peak60 = pk[1], peak72 = pk[2], zc60 = zc[1], zc72 = zc[2];
+            check(peak60 > 2000 && peak72 > 2000 && pk[0] > 2000, "D'OH sounds on C3, C4 and C5");
+            check(zc72 * 4u > zc60 * 5u && zc60 * 4u > zc[0] * 5u, "C5 plays it higher than C4, C4 than C3");
+            check(len[0] > 450u && len[0] < 800u && len[1] > 450u && len[1] < 800u && len[2] > 450u && len[2] < 800u,
+                  "D'OH lasts its own length (0.64 s) on every key");
+            printf("simpsons: (D'OH: C3/C4/C5 %u/%u/%u ms, peaks %d/%d/%d, crossings %u/%u/%u)\n", len[0], len[1], len[2],
+                   pk[0], pk[1], pk[2], zc[0], zc[1], zc[2]);
         }
-        check(peak60 > 2000 && peak72 > 2000, "D'OH sounds on C4 and on C5");
-        check(zc72 * 4u > zc60 * 5u, "C5 plays it higher than C4 (more zero crossings; a voice: not exactly 2x)");
-        printf("simpsons: (D'OH: C4 peak %d, %u crossings; C5 peak %d, %u crossings)\n", peak60, zc60, peak72, zc72);
         section_load(0);                              /* (the reference's section A back) */
         frames(10);
     }

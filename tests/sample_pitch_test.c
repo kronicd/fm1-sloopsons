@@ -199,6 +199,12 @@ int main(void)
                     printf("pitch: %-6s %-14s from note %u: past the grain decode bound, not tested\n", en->name, en->presets[pi].name, n + 2u);
                     break;
                 }
+                if (n + 2u > 108u && (str_eq(en->presets[pi].name, "D'OH") || str_eq(en->presets[pi].name, "HA-HA"))) {
+                    /* fm1-simpsons: spoken clips recorded at 8 / 11 kHz: over C8 (5 octaves up) a voice's harmonics fold
+                     * past 22 kHz and the spectrum no longer moves with the key */
+                    printf("pitch: %-6s %-14s from note %u: a clip past C8, not tested\n", en->name, en->presets[pi].name, n + 2u);
+                    break;
+                }
                 if (EN[k] == 4u && sample_capped(pi, n + 2u)) {
                     printf("pitch: %-6s %-14s from note %u: past the decode bound, not tested\n", en->name, en->presets[pi].name, n + 2u);
                     break;

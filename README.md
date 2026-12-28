@@ -176,8 +176,10 @@ The PRESETS knob offers what the tune needs, plus two voices from Springfield:
 | BRASS SECT | the tune |
 | BASS GTR | the bass |
 | JAZZ ORGAN | the chords |
-| D'OH | Homer, as an instrument: every key plays the clip at its pitch, C4 as recorded |
-| HA-HA | Nelson, the same way |
+| D'OH | Homer, as an instrument: every key plays the clip at its pitch and at its own length (C4 as recorded). Hold the note for the whole clip (about 0.6 s) |
+| HA-HA | Nelson, the same way (about 1.4 s) |
+
+D'OH and HA-HA run on the GRAIN engine with POS at 100 %, which this firmware treats as PLAY: short grains follow the clip at its normal speed while the key sets the pitch. Turn POS down to freeze on one point of the clip instead. Released early, a note cuts the clip off.
 
 Favourites (PRESETS page, KNOB 4) come first in the list. The drum track keeps its full choice of kits.
 

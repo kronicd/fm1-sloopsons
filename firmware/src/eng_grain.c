@@ -248,9 +248,16 @@ static void gr_spawn(gr_part_t *P, const track_t *t, uint32_t vi, uint32_t zl, u
     }
     if (len < 16u)
         return;
-    /* position: POS (+ the SHP modulation) is the centre, SPRD the random spread */
-    posq = clamp((p[P_E1] << 8) + m->shape - (64 << 8), 0, 127 << 8);
-    c = gr_scale(n - 1u, (uint32_t)posq * 65535u / (127u << 8));
+    /* position: POS (+ the SHP modulation) is the centre, SPRD the random spread. fm1-simpsons: POS 127 = PLAY, the
+     * centre follows the voice's playhead (s[3], Q8: the clip at its own speed from the note on), so a note plays the
+     * clip at its pitch and its length (a time stretch) */
+    if (p[P_E1] >= 127) {
+        c = (uint32_t)t->v[vi].s[3] >> 8;
+        c = c > span / 2u ? c - span / 2u : 0u;
+    } else {
+        posq = clamp((p[P_E1] << 8) + m->shape - (64 << 8), 0, 127 << 8);
+        c = gr_scale(n - 1u, (uint32_t)posq * 65535u / (127u << 8));
+    }
     sp = gr_scale(n, (uint32_t)p[P_E5] * 516u);
     pos = (int32_t)c + (int32_t)gr_scale(sp, r2 & 0xFFFFu) - (int32_t)(sp >> 1);
     if (rev)
@@ -362,6 +369,7 @@ static void grain_note_on(track_t *t, voice_t *v)
     uint32_t vi = (uint32_t)(v - t->v) % NVOICE, i;
     v->s[0] = gr_find((uint32_t)t->p[P_E0] % SMP_NALL, v->note);
     v->s[1] = 0;                                    /* the first grain at once */
+    v->s[3] = 0;                                    /* (PLAY: the playhead at the clip's start) */
     if (!v->env) {                                  /* a fresh voice: no grains left from before */
         for (i = 0; i < GR_NG; i++)
             if (P->g[i].owner == vi + 1u)
@@ -417,6 +425,16 @@ static void grain_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
     /* the next grain: DENS a second, 1..98 /s (SPRD jitters the interval) */
     iv = (44100u * pow2_q16(-p[P_E3] * 10)) >> 16;
     v->s[1] -= (int32_t)n;
+    if (p[P_E1] >= 127) {                           /* PLAY: the playhead moves at the clip's rate; past its end no grain */
+        const smp_zone_t *z = gr_zone(P->src - 1u, (uint32_t)zl);
+        if ((uint32_t)v->s[3] >> 8 >= z->n) {
+            v->s[1] = 1;
+            if (!mine)
+                v->active = 0;                      /* the clip played and its last grain ended: the voice is free */
+        }
+        else
+            v->s[3] += (int32_t)(n * (z->rate >> 8));
+    }
     if (v->s[1] <= 0) {
         uint32_t r = gr_rnd(P);
         int32_t j = (((int32_t)(r & 0xFFFFu) - 32768) * p[P_E5]) / 254;   /* +-SPRD / 2, Q15 */
@@ -447,6 +465,10 @@ static const preset_t GRAIN_PRESETS[] = {
     {"DRONE", {3, 50, 115, 80, -12, 20, 20, 50}, {90, 100, 127, 100}, 0, 0, FX(0, 30, 15, 70)},
     {"PNO FREEZE", {0, 40, 127, 127, 0, 5, 0, 100}, {80, 100, 127, 100}, 0, 0, FX(0, 30, 20, 75)},
     {"HORN CLOUD", {3, 30, 100, 90, 0, 30, 15, 90}, {70, 100, 120, 95}, 0, 0, FX(0, 40, 20, 70)},
+    /* fm1-simpsons: the clips at every pitch and their own length (POS 127 PLAY; ~40 ms grains, three overlapping, at
+     * fixed places: SPRD 0, RAND 0). SRC 8 DOH, 9 HAHA (tools/gen_samples.py SIMP_SETS, after SLOOP's eight sets) */
+    {"D'OH", {8, 127, 48, 120, 0, 0, 0, 127}, {0, 127, 127, 30}, 0, 0, FX(0, 0, 6, 14)},
+    {"HA-HA", {9, 127, 48, 120, 0, 0, 0, 127}, {0, 127, 127, 30}, 0, 0, FX(0, 0, 6, 14)},
 };
 
 static const engine_t ENG_GRAIN = {

@@ -758,7 +758,7 @@ static const struct { uint8_t kind, e; const char *name; } BANK[] = {
     {BK_FX, ENGI_NOISE, "VINYL"}, {BK_FX, ENGI_NOISE, "HISS"}, {BK_FX, ENGI_NOISE, "RISER"},
     {BK_FX, ENGI_NOISE, "NZ SNARE"}, {BK_FX, ENGI_NOISE, "BITCRUSH"}, {BK_FX, ENGI_NOISE, "RADIO"},
     {BK_FX, 3, "CHIP NOISE"},
-    {BK_FX, 4, "D'OH"}, {BK_FX, 4, "HA-HA"},          /* fm1-simpsons: Springfield's voices (tools/gen_samples.py SIMP_SETS) */
+    {BK_FX, ENGI_GRAIN, "D'OH"}, {BK_FX, ENGI_GRAIN, "HA-HA"},          /* fm1-simpsons: Springfield's voices (tools/gen_samples.py SIMP_SETS) */
 #if FELUCCA_SLICE
     {BK_FX, ENGI_SLICE, "BREAK 16"}, {BK_FX, ENGI_SLICE, "CHOP 8"}, {BK_FX, ENGI_SLICE, "REVERSE"},
     {BK_FX, ENGI_SLICE, "USR SLICE"},

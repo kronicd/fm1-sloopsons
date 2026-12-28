@@ -438,10 +438,7 @@ class Builder:
             i = next((j for j, (n, _, _) in enumerate(named) if n == setname), None)
             if i is not None:
                 L.append(preset(i, self.kinds.get(setname, "wave"), *rest))
-        for setname, pname, _ in SIMP_SETS:            # (fm1-simpsons: last, after SLOOP's)
-            i = next((j for j, (n, _, _) in enumerate(named) if n == setname), None)
-            if i is not None:
-                L.append(preset(i, "oneshot", pname, [0, 0, 0, 0, 127, 0, 0, 0], (0, 127, 127, 30), 0, (0, 0, 6, 14), ()))
+        # (fm1-simpsons: the sets' presets are GRAIN's, eng_grain.c D'OH and HA-HA: the clip's length at every pitch)
         L.append("};")
         names = ", ".join(f'"{n}"' for n, _, _ in named)
         L.append("#define SMP_SET_NAMES_INIT " + names)
