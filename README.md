@@ -250,4 +250,4 @@ don't publish them.
 
 ---
 
-If this saved you some time, you can [buy me a coffee on Ko-fi](https://ko-fi.com/bonzitechnology).
+If this brought you some joy, you can [buy me a coffee on Ko-fi](https://ko-fi.com/bonzitechnology).
