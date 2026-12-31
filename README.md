@@ -247,3 +247,7 @@ Leo Kuroshita (Hügelton Instruments).
 The Simpsons theme is by Danny Elfman, *The Simpsons* is a trademark of its owners, and the D'oh and Ha-ha clips are
 from the show. This is a personal learning project, not affiliated with them. Keep the builds for your own use and
 don't publish them.
+
+---
+
+If this saved you some time, you can [buy me a coffee on Ko-fi](https://ko-fi.com/bonzitechnology).
